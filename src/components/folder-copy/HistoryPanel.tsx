@@ -8,6 +8,7 @@ import {
   Eye,
   Clock,
   Check,
+  FolderOpen,
 } from 'lucide-react';
 import { CopyHistoryItem } from '../../types';
 import { normalizeFolderPath } from '../../utils/treeUtils';
@@ -40,6 +41,8 @@ interface HistoryPanelProps {
   onReReadFile: (item: CopyHistoryItem) => void;
   onDeleteHistory: (id: string) => void;
   onViewSnapshot: (item: CopyHistoryItem) => void;
+  onCopyMarkdownPath: (item: CopyHistoryItem) => void;
+  onOpenMarkdownFolder: (item: CopyHistoryItem) => void;
 }
 
 export const HistoryPanel: React.FC<HistoryPanelProps> = ({
@@ -49,6 +52,8 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   onReReadFile,
   onDeleteHistory,
   onViewSnapshot,
+  onCopyMarkdownPath,
+  onOpenMarkdownFolder,
 }) => {
   const [filterScope, setFilterScope] = useState<'current' | 'all'>('current');
   // 菜单挂在滚动列表外，用视口坐标定位，否则会被列表容器的 overflow 裁掉首行
@@ -231,17 +236,36 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                 </div>
 
                 {/* Action Buttons Group */}
-                <div className="flex items-center justify-between pt-1 border-t border-slate-200/80 dark:border-slate-800/60">
-                  <button
-                    onClick={() => onViewSnapshot(item)}
-                    className="flex items-center space-x-1 text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                    title="查看当时保存的包内容快照"
-                  >
-                    <Eye className="w-3 h-3 text-sky-500 dark:text-sky-400" />
-                    <span>查看快照</span>
-                  </button>
+                <div className="pt-1 border-t border-slate-200/80 dark:border-slate-800/60 space-y-1.5">
+                  <div className="grid grid-cols-2 gap-1">
+                    <button
+                      onClick={() => onCopyMarkdownPath(item)}
+                      className="min-w-0 flex items-center justify-center gap-1 px-2 py-1.5 rounded text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+                      title="复制此 Markdown 文件的完整路径"
+                    >
+                      <Copy className="w-3 h-3 shrink-0" />
+                      <span>复制文件地址</span>
+                    </button>
+                    <button
+                      onClick={() => onOpenMarkdownFolder(item)}
+                      className="min-w-0 flex items-center justify-center gap-1 px-2 py-1.5 rounded text-[11px] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+                      title="打开 Markdown 文件所在文件夹"
+                    >
+                      <FolderOpen className="w-3 h-3 shrink-0" />
+                      <span>打开位置</span>
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      onClick={() => onViewSnapshot(item)}
+                      className="flex items-center space-x-1 text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+                      title="查看当时保存的包内容快照"
+                    >
+                      <Eye className="w-3 h-3 text-sky-500 dark:text-sky-400" />
+                      <span>查看快照</span>
+                    </button>
 
-                  <div className="flex items-center space-x-1 relative">
+                    <div className="flex items-center space-x-1 relative shrink-0">
                     {/* Main Button: Copy saved snapshot */}
                     <button
                       onClick={() => handleCopySnapshotClick(item)}
@@ -280,6 +304,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
+                    </div>
                   </div>
                 </div>
               </div>

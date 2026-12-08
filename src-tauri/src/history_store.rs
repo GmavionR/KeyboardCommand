@@ -351,6 +351,27 @@ pub async fn read_history_body(app: tauri::AppHandle, history_id: String) -> Res
     .map_err(|error| format!("历史正文读取任务异常终止，请重试。（{error}）"))?
 }
 
+#[tauri::command]
+pub async fn history_body_path(app: tauri::AppHandle, history_id: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let directory = history_dir(&app)?;
+        if !is_valid_record_id(&history_id) {
+            return Err("历史记录标识无效，无法定位 Markdown 文件。".to_string());
+        }
+        let record = read_meta(&meta_path(&directory, &history_id))?;
+        if record.id != history_id || record.body_file_name != format!("{}{}", history_id, BODY_SUFFIX) {
+            return Err("历史元数据中的 Markdown 文件名无效。".to_string());
+        }
+        let path = directory.join(record.body_file_name);
+        if !path.is_file() {
+            return Err(format!("历史 Markdown 文件不存在：{}", path.display()));
+        }
+        Ok(path.display().to_string())
+    })
+    .await
+    .map_err(|error| format!("历史 Markdown 路径查询任务异常终止。（{error}）"))?
+}
+
 // 设置数据库由 sql 插件落在 app_config_dir，历史落在 app_data_dir；
 // Windows 上两者同为 %APPDATA%\{identifier}，但仍分别取真实路径下发，不靠假设。
 const SETTINGS_DB_FILE: &str = "settings.db";

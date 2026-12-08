@@ -178,11 +178,12 @@ export default function App() {
     type: 'success' | 'error' | 'info';
     text: string;
     subText?: string;
+    markdownPath?: string;
   } | null>(null);
 
   const showToast = useCallback(
-    (type: 'success' | 'error' | 'info', text: string, subText?: string) => {
-      setToast({ id: Date.now(), type, text, subText });
+    (type: 'success' | 'error' | 'info', text: string, subText?: string, markdownPath?: string) => {
+      setToast({ id: Date.now(), type, text, subText, markdownPath });
       setTimeout(() => {
         setToast((curr) => (curr?.text === text ? null : curr));
       }, 3500);
@@ -266,21 +267,23 @@ export default function App() {
     void refreshHistory();
   }, [refreshHistory]);
 
-  // issue 48：正文已交付剪贴板无法回滚，写盘失败只单独提示，并且该条不进入历史列表
+  // 正文已交付剪贴板无法回滚；成功保存时返回可分享的 Markdown 快照路径
   const persistHistory = useCallback(
-    async (sourceFolder: string, filePaths: string[], markdown: string): Promise<boolean> => {
+    async (sourceFolder: string, filePaths: string[], markdown: string): Promise<string | null> => {
+      let record: CopyHistoryItem;
       try {
-        await invoke('save_history', { sourceFolder, filePaths, markdown });
+        record = await invoke<CopyHistoryItem>('save_history', { sourceFolder, filePaths, markdown });
       } catch (error) {
         showToast(
           'error',
           '复制成功，但该条历史未能保存',
           `${String(error)}\n重启后这条记录不会出现在复制历史中。`
         );
-        return false;
+        return null;
       }
+      const path = await invoke<string>('history_body_path', { historyId: record.id });
       await refreshHistory();
-      return true;
+      return path;
     },
     [refreshHistory, showToast]
   );
@@ -754,11 +757,13 @@ export default function App() {
       if (!(await copyToClipboard(md))) return;
 
       // 写盘失败时 persistHistory 已经给出唯一一条提示，这里不再叠加成功提示
-      if (await persistHistory(currentPath, selectedArr, md)) {
+      const markdownPath = await persistHistory(currentPath, selectedArr, md);
+      if (markdownPath) {
         showToast(
           'success',
           '已复制文件上下文包到剪贴板！',
-          `共 ${selectedArr.length} 个文件，已加入复制历史`
+          `共 ${selectedArr.length} 个文件，Markdown 已保存并加入复制历史`,
+          markdownPath
         );
       }
     } catch (error) {
@@ -783,11 +788,37 @@ export default function App() {
     const markdown = await loadHistoryBody(item);
     if (markdown === null) return;
     if (!(await copyToClipboard(markdown))) return;
-    showToast(
-      'success',
-      '已复制保存的历史快照',
-      `未重新扫描磁盘，保持 ${formatHistoryTime(item.createdAt)} 历史状态`
-    );
+    try {
+      showToast(
+        'success',
+        '已复制保存的历史快照',
+        `未重新扫描磁盘，保持 ${formatHistoryTime(item.createdAt)} 历史状态`,
+        await getHistoryMarkdownPath(item)
+      );
+    } catch (error) {
+      showToast('success', '已复制保存的历史快照', `无法定位 Markdown 文件：${String(error)}`);
+    }
+  };
+
+  const getHistoryMarkdownPath = (item: CopyHistoryItem) =>
+    invoke<string>('history_body_path', { historyId: item.id });
+
+  const copyHistoryMarkdownPath = async (item: CopyHistoryItem) => {
+    try {
+      await writeText(await getHistoryMarkdownPath(item));
+      showToast('success', '已复制 Markdown 文件路径');
+    } catch (error) {
+      showToast('error', '无法复制 Markdown 文件路径', String(error));
+    }
+  };
+
+  const openHistoryMarkdownFolder = async (item: CopyHistoryItem) => {
+    try {
+      const path = await getHistoryMarkdownPath(item);
+      await revealItemInDir(path);
+    } catch (error) {
+      showToast('error', '无法打开 Markdown 文件所在位置', String(error));
+    }
   };
 
   // History Action 2: Re-read current files（忽略失败项，仅在有成功文件时替换该条历史）
@@ -811,8 +842,9 @@ export default function App() {
       if (!(await copyToClipboard(result.markdown))) return;
 
       let replaced = true;
+      let replacement: CopyHistoryItem | null = null;
       try {
-        await invoke('replace_history', {
+        replacement = await invoke<CopyHistoryItem>('replace_history', {
           replacedId: item.id,
           sourceFolder: item.sourceFolder,
           filePaths: result.paths,
@@ -833,7 +865,8 @@ export default function App() {
             : `已从磁盘重新读取 ${result.paths.length} 个当前文件并复制到剪贴板！`,
           skipped > 0
             ? `已跳过 ${skipped} 个失败文件，历史记录已用新快照替换`
-            : '已更新并刷新该条历史记录时间戳'
+            : '已更新并刷新该条历史记录时间戳',
+          replacement ? await getHistoryMarkdownPath(replacement) : undefined
         );
       }
     } catch (error) {
@@ -868,13 +901,15 @@ export default function App() {
       const md = await buildContextPackage(currentPath, [node.path]);
       if (!(await copyToClipboard(md))) return;
 
-      if (!(await persistHistory(currentPath, [node.path], md))) return;
+      const markdownPath = await persistHistory(currentPath, [node.path], md);
+      if (!markdownPath) return;
 
       // Operates without changing any existing file or folder selection states
       showToast(
         'success',
         `已复制单文件上下文包 (仅当前文件: ${node.name})`,
-        `不改变已有的 ${selectedPaths.size} 个选择状态，已按普通复制存入历史`
+        `不改变已有的 ${selectedPaths.size} 个选择状态，Markdown 已保存并加入历史`,
+        markdownPath
       );
     } catch (error) {
       reportPackageError(error, '无法生成单文件上下文包');
@@ -1061,6 +1096,8 @@ export default function App() {
                 onReReadFile={handleReReadFile}
                 onDeleteHistory={handleDeleteHistory}
                 onViewSnapshot={handleViewHistoricalSnapshot}
+                onCopyMarkdownPath={copyHistoryMarkdownPath}
+                onOpenMarkdownFolder={openHistoryMarkdownFolder}
               />
             </div>
           </>
@@ -1181,6 +1218,8 @@ export default function App() {
                   onReReadFile={handleReReadFile}
                   onDeleteHistory={handleDeleteHistory}
                   onViewSnapshot={handleViewHistoricalSnapshot}
+                  onCopyMarkdownPath={copyHistoryMarkdownPath}
+                  onOpenMarkdownFolder={openHistoryMarkdownFolder}
                 />
               )}
             </div>
@@ -1267,6 +1306,30 @@ export default function App() {
             {toast.subText && (
               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                 {toast.subText}
+              </div>
+            )}
+            {toast.markdownPath && (
+              <div className="flex gap-2 mt-2">
+                <button
+                  onClick={() =>
+                    void writeText(toast.markdownPath!)
+                      .then(() => showToast('success', '已复制 Markdown 文件路径'))
+                      .catch((error) => showToast('error', '无法复制 Markdown 文件路径', String(error)))
+                  }
+                  className="px-2 py-1 rounded bg-blue-600 text-white hover:bg-blue-500"
+                >
+                  复制文件地址
+                </button>
+                <button
+                  onClick={() =>
+                    void revealItemInDir(toast.markdownPath!).catch((error) =>
+                      showToast('error', '无法打开 Markdown 文件所在位置', String(error))
+                    )
+                  }
+                  className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700"
+                >
+                  打开所在文件夹
+                </button>
               </div>
             )}
           </div>

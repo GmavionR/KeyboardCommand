@@ -1446,6 +1446,7 @@ pub fn run() {
             history_store::replace_history,
             history_store::delete_history,
             history_store::read_history_body,
+            history_store::history_body_path,
             history_store::storage_stats,
             list_prompts,
             save_prompt,

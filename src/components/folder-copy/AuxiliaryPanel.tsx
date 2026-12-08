@@ -24,6 +24,8 @@ interface AuxiliaryPanelProps {
   onReReadFile: (item: CopyHistoryItem) => void;
   onDeleteHistory: (id: string) => void;
   onViewSnapshot: (item: CopyHistoryItem) => void;
+  onCopyMarkdownPath: (item: CopyHistoryItem) => void;
+  onOpenMarkdownFolder: (item: CopyHistoryItem) => void;
 }
 
 export const AuxiliaryPanel: React.FC<AuxiliaryPanelProps> = ({
@@ -42,6 +44,8 @@ export const AuxiliaryPanel: React.FC<AuxiliaryPanelProps> = ({
   onReReadFile,
   onDeleteHistory,
   onViewSnapshot,
+  onCopyMarkdownPath,
+  onOpenMarkdownFolder,
 }) => {
   return (
     <div className="h-full flex flex-col bg-white dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden shadow-xs transition-colors duration-150">
@@ -120,6 +124,8 @@ export const AuxiliaryPanel: React.FC<AuxiliaryPanelProps> = ({
             onReReadFile={onReReadFile}
             onDeleteHistory={onDeleteHistory}
             onViewSnapshot={onViewSnapshot}
+            onCopyMarkdownPath={onCopyMarkdownPath}
+            onOpenMarkdownFolder={onOpenMarkdownFolder}
           />
         )}
       </div>
