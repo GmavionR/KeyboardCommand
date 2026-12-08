@@ -16,6 +16,8 @@ pub(crate) mod memory_stats;
 pub(crate) mod app_logger;
 #[cfg(windows)]
 pub(crate) mod windows_bridge;
+#[cfg(windows)]
+pub(crate) mod ahk_ipc;
 
 pub const MAIN_WINDOW_LABEL: &str = "main";
 #[cfg(debug_assertions)]
@@ -353,6 +355,44 @@ fn show_prompt_picker(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn list_ahk_commands() -> Result<Vec<serde_json::Value>, String> {
+    #[cfg(windows)]
+    {
+        let items = tauri::async_runtime::spawn_blocking(ahk_ipc::fetch_all_commands)
+            .await
+            .map_err(|e| format!("异步任务失败: {e}"))??;
+        return items
+            .into_iter()
+            .map(|item| serde_json::to_value(item).map_err(|e| e.to_string()))
+            .collect();
+    }
+    #[cfg(not(windows))]
+    Ok(Vec::new())
+}
+
+#[tauri::command]
+async fn exec_ahk_command(app: tauri::AppHandle, name: String) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        let panel_hwnd = app
+            .get_webview_window("command-palette")
+            .and_then(|w| w.hwnd().ok())
+            .map(|h| h.0 as isize)
+            .unwrap_or(0);
+        return tauri::async_runtime::spawn_blocking(move || {
+            ahk_ipc::exec_command(&name, panel_hwnd)
+        })
+        .await
+        .map_err(|e| format!("异步任务失败: {e}"))?;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, name);
+        Err("AHK IPC 仅支持 Windows".to_string())
+    }
+}
+
+#[tauri::command]
 fn list_prompts(app: tauri::AppHandle) -> Vec<prompt_store::PromptItem> {
     let dir = prompt_store::get_prompts_directory(&app);
     prompt_store::list_all_prompts(&dir)
@@ -407,13 +447,24 @@ fn paste_prompt(
 fn reveal_prompt_file(file_path: String) -> Result<(), String> {
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         use std::process::Command;
         let path = std::path::Path::new(&file_path);
         if path.exists() {
+            // 使用 raw_arg 保证路径含空格时 /select,"<path>" 能被 explorer 正确识别
+            let sanitized = path.display().to_string().replace('"', "");
             let _ = Command::new("explorer")
-                .arg(format!("/select,{}", path.display()))
+                .raw_arg(format!("/select,\"{sanitized}\""))
                 .spawn();
             return Ok(());
+        }
+        if let Some(parent) = path.parent() {
+            if parent.is_dir() {
+                let _ = Command::new("explorer")
+                    .arg(parent.as_os_str())
+                    .spawn();
+                return Ok(());
+            }
         }
     }
     #[cfg(not(windows))]
@@ -1376,6 +1427,8 @@ pub fn run() {
             initial_activation,
             show_palette,
             show_prompt_picker,
+            list_ahk_commands,
+            exec_ahk_command,
             show_main_window,
             get_shortcut_status,
             update_palette_shortcut,

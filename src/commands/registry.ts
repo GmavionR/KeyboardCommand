@@ -13,7 +13,8 @@ const CATEGORY_ORDER: Record<string, number> = {
   操作: 1,
   外观: 2,
   设置: 3,
-  自定义: 4,
+  AHK: 4,
+  自定义: 5,
 };
 
 export class CommandRegistry {

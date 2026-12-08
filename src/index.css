@@ -66,6 +66,78 @@
   background: var(--pal-muted-fg);
 }
 
+/* 命令面板底部「快捷键」触发按钮与 Top-Layer 提示浮层（原生 Anchor Positioning + 离场动效） */
+.palette-shortcuts-trigger {
+  anchor-name: --palette-shortcuts-trigger;
+}
+
+.palette-shortcuts-popover {
+  overflow: visible;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.16s;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  transition-behavior: allow-discrete;
+}
+
+/* 透明指针桥接区：避免鼠标从按钮向上移入浮层穿过 8px 间隙时误触离开关闭 */
+.palette-shortcuts-popover::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -10px;
+  height: 10px;
+}
+
+@supports (bottom: anchor(top)) {
+  .palette-shortcuts-popover {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    position-anchor: --palette-shortcuts-trigger;
+    bottom: calc(anchor(top) + 8px);
+    right: anchor(right);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .palette-shortcuts-popover {
+    transform: translateY(6px) scale(0.97);
+    transform-origin: bottom right;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .palette-shortcuts-popover {
+    transition-duration: 0.08s;
+  }
+}
+
+.palette-shortcuts-popover:popover-open {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .palette-shortcuts-popover:popover-open {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@starting-style {
+  .palette-shortcuts-popover:popover-open {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @starting-style {
+    .palette-shortcuts-popover:popover-open {
+      transform: translateY(6px) scale(0.97);
+    }
+  }
+}
+
 /* 开发面板命令行滚动条：沿用终端块的 slate 配色，不用浏览器默认样式 */
 .fd-command-scroll {
   scrollbar-width: thin;

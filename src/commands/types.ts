@@ -16,6 +16,7 @@ export type CommandCategory =
   | '操作'
   | '外观'
   | '设置'
+  | 'AHK'
   | '自定义'
   | (string & {});
 

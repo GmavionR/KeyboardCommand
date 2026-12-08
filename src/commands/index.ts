@@ -20,12 +20,15 @@ export { builtinRouteProvider } from './providers/builtinRouteProvider';
 export { folderCopyProvider, OPEN_FOLDER_EVENT } from './providers/folderCopyProvider';
 export { createAppearanceProvider } from './providers/appearanceProvider';
 export { settingsProvider, OPEN_SYSTEM_SETTINGS_EVENT, OPEN_PAGE_SETTINGS_EVENT } from './providers/settingsProvider';
+export { ahkCommandProvider, mapAhkCommandsToItems } from './providers/ahkCommandProvider';
+export type { AhkCommandDto } from './providers/ahkCommandProvider';
 export * from './dispatcher';
 
 import { CommandRegistry } from './registry';
 import { builtinRouteProvider } from './providers/builtinRouteProvider';
 import { folderCopyProvider } from './providers/folderCopyProvider';
 import { settingsProvider } from './providers/settingsProvider';
+import { ahkCommandProvider } from './providers/ahkCommandProvider';
 
 /**
  * 全局共享的命令注册表实例（不含外观 Provider，外观 Provider 在渲染时动态注入）。
@@ -45,5 +48,6 @@ export function createDefaultRegistry() {
   return new CommandRegistry()
     .register(builtinRouteProvider)
     .register(folderCopyProvider)
-    .register(settingsProvider);
+    .register(settingsProvider)
+    .register(ahkCommandProvider);
 }

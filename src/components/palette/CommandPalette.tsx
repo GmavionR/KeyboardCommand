@@ -29,6 +29,12 @@ import {
 } from "../../commands";
 import type { CommandItem, CommandCategory } from "../../commands";
 import type { PromptItem } from "../../types/prompt";
+import {
+  findSelectedPrompt,
+  isRevealPromptFolderShortcut,
+  resolvePaletteEscapeAction,
+} from "./promptActions";
+import { KBD_CHIP, PaletteFooter, shortcutKeys } from "./PaletteFooter";
 
 const PALETTE_WIDTH = 640;
 const GUTTER_X = 64;
@@ -78,7 +84,7 @@ function matchesPrompt(item: PromptItem, query: string): boolean {
   return item.content.toLowerCase().includes(q);
 }
 
-const CATEGORY_ORDER: CommandCategory[] = ["页面", "操作", "外观", "设置"];
+const CATEGORY_ORDER: CommandCategory[] = ["页面", "操作", "外观", "设置", "AHK"];
 
 const ICON_BY_ID: Record<string, LucideIcon> = {
   "route./folder-copy": Copy,
@@ -108,17 +114,6 @@ function displayTitle(item: CommandItem): string {
     ? item.title.replace(/^外观：/, "")
     : item.title;
 }
-
-function shortcutKeys(shortcut: string): string[] {
-  return shortcut
-    .split("+")
-    .map((k) => k.trim())
-    .filter(Boolean)
-    .map((k) => (k === "Super" || k === "Meta" ? "Win" : k));
-}
-
-const KBD_CHIP =
-  "inline-flex h-5 min-w-5 items-center justify-center rounded border border-pal-border bg-pal-raised px-1.5 font-mono text-[10px] font-medium text-pal-muted-fg shadow-[0_1px_0_var(--pal-border)] whitespace-nowrap select-none";
 
 function buildContext() {
   return {
@@ -154,6 +149,7 @@ function PaletteInner() {
   const [commands, setCommands] = useState<CommandItem[]>([]);
   const [prompts, setPrompts] = useState<PromptItem[]>([]);
   const [shortcut, setShortcut] = useState(DEFAULT_SHORTCUT);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   // 仅在窗口失焦（即隐藏）时递增 session，重置内部选中态；
   // 模式切换绝不改变 session，以保持 DOM 热挂载，实现 0ms 瞬间渲染与防掉帧
   const [session, setSession] = useState(0);
@@ -197,13 +193,17 @@ function PaletteInner() {
     return () => unlisten?.();
   }, [switchToMode]);
 
-  // 加载命令列表
-  useEffect(() => {
+  // 加载命令列表（含 AHK IPC 动态命令）
+  const loadCommands = useCallback(() => {
     const registry = createDefaultRegistry().register(
       createAppearanceProvider(themeMode),
     );
     void registry.getCommands().then(setCommands);
   }, [themeMode]);
+
+  useEffect(() => {
+    loadCommands();
+  }, [loadCommands]);
 
   // 加载提示词列表（预热常驻内存）
   const loadPrompts = useCallback(() => {
@@ -214,7 +214,7 @@ function PaletteInner() {
 
   useEffect(() => {
     loadPrompts();
-  }, [loadPrompts]);
+  }, [loadCommands, loadPrompts]);
 
   // 读取当前唤起热键
   useEffect(() => {
@@ -234,11 +234,13 @@ function PaletteInner() {
   useEffect(() => {
     function onFocus() {
       inputRef.current?.focus();
+      loadCommands();
       loadPrompts();
     }
     function onBlur() {
       setQuery("");
       setMode("command"); // 每次关闭后默认恢复为命令模式
+      setShortcutsOpen(false);
       setSession((s) => s + 1);
     }
     window.addEventListener("focus", onFocus);
@@ -248,7 +250,7 @@ function PaletteInner() {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("blur", onBlur);
     };
-  }, [loadPrompts]);
+  }, [loadCommands, loadPrompts]);
 
   useLayoutEffect(() => {
     const el = rootRef.current;
@@ -300,6 +302,18 @@ function PaletteInner() {
     [hidePalette],
   );
 
+  const openPromptFolder = useCallback(
+    async (item: PromptItem) => {
+      hidePalette();
+      try {
+        await invoke("reveal_prompt_file", { filePath: item.filePath });
+      } catch (e) {
+        console.error("打开提示词所在文件夹失败", e);
+      }
+    },
+    [hidePalette],
+  );
+
   // 过滤命令与提示词（纯内存过滤，耗时 < 0.5ms）
   const filteredCommands = commands.filter((c) => matchesQuery(c, query));
   const filteredPrompts = prompts.filter((p) => matchesPrompt(p, query));
@@ -324,8 +338,30 @@ function PaletteInner() {
         vimBindings={false}
         shouldFilter={false}
         onKeyDown={(e: React.KeyboardEvent) => {
+          const isComposing = e.nativeEvent.isComposing || e.keyCode === 229;
           if (e.key === "Escape") {
+            const action = resolvePaletteEscapeAction({
+              isComposing,
+              shortcutsOpen,
+              query,
+            });
+            if (action === "ignore") return;
+            if (action === "close-shortcuts") {
+              e.preventDefault();
+              e.stopPropagation();
+              setShortcutsOpen(false);
+              return;
+            }
+            if (action === "clear-query") {
+              e.preventDefault();
+              e.stopPropagation();
+              setQuery("");
+              inputRef.current?.focus();
+              return;
+            }
             hidePalette();
+          } else if (isComposing) {
+            return;
           } else if (e.key === "Tab") {
             e.preventDefault();
             cycleMode(e.shiftKey);
@@ -338,6 +374,15 @@ function PaletteInner() {
           } else if (e.ctrlKey && e.key === "3") {
             e.preventDefault();
             switchToMode("blank");
+          } else if (mode === "prompts" && isRevealPromptFolderShortcut(e)) {
+            e.preventDefault();
+            const selectedPrompt = findSelectedPrompt(
+              rootRef.current,
+              filteredPrompts,
+            );
+            if (selectedPrompt) {
+              void openPromptFolder(selectedPrompt);
+            }
           }
         }}
       >
@@ -468,6 +513,7 @@ function PaletteInner() {
                   <Command.Item
                     key={item.id}
                     value={item.id}
+                    data-prompt-path={item.filePath}
                     onSelect={() => void sendPrompt(item)}
                     className="group relative flex h-13 cursor-pointer select-none items-center gap-3 rounded-lg px-3 text-sm text-pal-fg transition-colors aria-selected:bg-pal-brand-soft"
                   >
@@ -528,42 +574,12 @@ function PaletteInner() {
           )}
         </Command.List>
 
-        {/* 底部指引条：彻底解决竖向折字与错位，完全 whitespace-nowrap 布局 */}
-        <div className="flex items-center justify-between border-t border-pal-border bg-pal-muted/40 px-4 py-2 text-[11px] text-pal-muted-fg select-none">
-          {/* 左侧操作快捷键组 */}
-          <div className="flex items-center gap-3.5 whitespace-nowrap overflow-hidden">
-            <span className="flex items-center gap-1 whitespace-nowrap">
-              <kbd className={KBD_CHIP}>Tab</kbd>
-              <span>切换形态</span>
-            </span>
-            <span className="flex items-center gap-1 whitespace-nowrap">
-              <kbd className={KBD_CHIP}>Ctrl+1..3</kbd>
-              <span>直达</span>
-            </span>
-            {mode !== "blank" && (
-              <span className="flex items-center gap-1.5 whitespace-nowrap">
-                <kbd className={KBD_CHIP}>↑↓</kbd>
-                <span>选择</span>
-                <kbd className={KBD_CHIP}>↵</kbd>
-                <span>{mode === "command" ? "执行" : "发送"}</span>
-              </span>
-            )}
-            <span className="flex items-center gap-1 whitespace-nowrap">
-              <kbd className={KBD_CHIP}>Esc</kbd>
-              <span>隐藏</span>
-            </span>
-          </div>
-
-          {/* 右侧唤起热键 */}
-          <div className="flex items-center gap-1.5 whitespace-nowrap shrink-0 pl-2">
-            {shortcutKeys(shortcut).map((k) => (
-              <kbd key={k} className={KBD_CHIP}>
-                {k}
-              </kbd>
-            ))}
-            <span>唤起</span>
-          </div>
-        </div>
+        <PaletteFooter
+          mode={mode}
+          shortcut={shortcut}
+          shortcutsOpen={shortcutsOpen}
+          onShortcutsOpenChange={setShortcutsOpen}
+        />
       </Command>
     </div>
   );
