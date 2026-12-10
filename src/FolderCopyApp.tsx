@@ -32,6 +32,8 @@ import {
 import { TitleBar } from './components/common/TitleBar';
 import {
   registerOpenFolderHandler,
+  registerLoadFolderHandler,
+  hasPendingLoadFolder,
   registerOpenPageSettingsHandler,
   openSystemSettings,
 } from './commands/dispatcher';
@@ -379,6 +381,7 @@ export default function App() {
   useEffect(() => {
     if (hasRestoredFolder.current) return;
     hasRestoredFolder.current = true;
+    if (hasPendingLoadFolder()) return;
     const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('kbc_last_active_folder') : null;
     if (saved) {
       void loadFolder(saved);
@@ -697,18 +700,45 @@ export default function App() {
     }
   };
 
+  const [externalPathInput, setExternalPathInput] = useState<{ path: string; seq: number } | null>(null);
+
   const openFolderDialogRef = useRef(handleOpenFolderDialog);
   openFolderDialogRef.current = handleOpenFolderDialog;
+
+  const loadFolderFromCommandRef = useRef(async (folderPath: string) => {
+    let targetPath = folderPath;
+    try {
+      targetPath = await invoke<string>('resolve_folder_path', { path: folderPath });
+    } catch (_) {
+      // 调用失败时保留原始路径
+    }
+    setExternalPathInput((prev) => ({ path: targetPath, seq: (prev?.seq ?? 0) + 1 }));
+    void loadFolder(targetPath);
+  });
+  loadFolderFromCommandRef.current = async (folderPath: string) => {
+    let targetPath = folderPath;
+    try {
+      targetPath = await invoke<string>('resolve_folder_path', { path: folderPath });
+    } catch (_) {
+      // 调用失败时保留原始路径
+    }
+    setExternalPathInput((prev) => ({ path: targetPath, seq: (prev?.seq ?? 0) + 1 }));
+    void loadFolder(targetPath);
+  };
 
   const openSettingsRef = useRef(handleOpenSettings);
   openSettingsRef.current = handleOpenSettings;
 
-  // 跨页调度：通过 dispatcher 注册打开文件夹和打开功能设置回调，支持消费 pending action
+  // 跨页调度：通过 dispatcher 注册打开文件夹、填充加载路径和打开功能设置回调，支持消费 pending action
   useEffect(() => {
     const unregisterFolder = registerOpenFolderHandler(() => openFolderDialogRef.current());
+    const unregisterLoadFolder = registerLoadFolderHandler((folderPath) =>
+      loadFolderFromCommandRef.current(folderPath)
+    );
     const unregisterPageSettings = registerOpenPageSettingsHandler(() => openSettingsRef.current());
     return () => {
       unregisterFolder();
+      unregisterLoadFolder();
       unregisterPageSettings();
     };
   }, []);
@@ -1019,6 +1049,7 @@ export default function App() {
         onSelectRecentFolder={handleSelectRecentFolder}
         onOpenFolderDialog={handleOpenFolderDialog}
         isLoadingFolder={isLoadingFolder}
+        externalPathInput={externalPathInput}
       />
 
       {/* 3. Search Area: Single Dedicated Row (搜索输入框单独占一行) */}

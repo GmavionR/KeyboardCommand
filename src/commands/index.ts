@@ -28,7 +28,6 @@ import { CommandRegistry } from './registry';
 import { builtinRouteProvider } from './providers/builtinRouteProvider';
 import { folderCopyProvider } from './providers/folderCopyProvider';
 import { settingsProvider } from './providers/settingsProvider';
-import { ahkCommandProvider } from './providers/ahkCommandProvider';
 
 /**
  * 全局共享的命令注册表实例（不含外观 Provider，外观 Provider 在渲染时动态注入）。
@@ -45,9 +44,10 @@ import { ahkCommandProvider } from './providers/ahkCommandProvider';
  * ```
  */
 export function createDefaultRegistry() {
+  // AHK IPC 暂停：AHK 端当前每 15ms 检查管道，命令面板暂不发起管道连接。
+  // 恢复时重新导入 ahkCommandProvider 并在此注册。
   return new CommandRegistry()
     .register(builtinRouteProvider)
     .register(folderCopyProvider)
-    .register(settingsProvider)
-    .register(ahkCommandProvider);
+    .register(settingsProvider);
 }

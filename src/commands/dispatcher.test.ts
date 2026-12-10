@@ -3,6 +3,9 @@ import { folderCopyProvider, OPEN_FOLDER_EVENT } from './providers/folderCopyPro
 import {
   dispatchOpenFolder,
   registerOpenFolderHandler,
+  dispatchLoadFolder,
+  registerLoadFolderHandler,
+  hasPendingLoadFolder,
   dispatchOpenPageSettings,
   registerOpenPageSettingsHandler,
   getSystemSettingsOpen,
@@ -129,5 +132,41 @@ describe('跨页调度器 (dispatcher)', () => {
 
     expect(states).toEqual([true, false]);
     unsubscribe();
+  });
+
+  it('在 /folder-copy 页面时，dispatchLoadFolder 立即调用已注册的 handler 并传递路径', async () => {
+    (router.state.location as { pathname: string }).pathname = '/folder-copy';
+    const handler = vi.fn();
+    const unregister = registerLoadFolderHandler(handler);
+
+    await dispatchLoadFolder(String.raw`  E:\DevProjects\KeyboardCommand  `);
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledWith(String.raw`E:\DevProjects\KeyboardCommand`);
+    unregister();
+  });
+
+  it('在 /prompts 页面时，dispatchLoadFolder 自动导航到 /folder-copy 并在组件挂载后消费路径', async () => {
+    (router.state.location as { pathname: string }).pathname = '/prompts';
+    const handler = vi.fn();
+    const targetPath = String.raw`D:\Work\demo`;
+
+    await dispatchLoadFolder(targetPath);
+
+    expect(router.navigate).toHaveBeenCalledWith({ to: '/folder-copy' });
+    expect(hasPendingLoadFolder()).toBe(true);
+    expect(handler).not.toHaveBeenCalled();
+
+    await new Promise<void>((resolve) => {
+      const unregister = registerLoadFolderHandler((path) => {
+        handler(path);
+        unregister();
+        resolve();
+      });
+    });
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler).toHaveBeenCalledWith(targetPath);
+    expect(hasPendingLoadFolder()).toBe(false);
   });
 });

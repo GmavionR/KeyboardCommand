@@ -145,13 +145,28 @@ describe('builtinRouteProvider', () => {
     expect(ids).toContain('route./prompts');
   });
 
-  it('执行跳转命令时调用 activateMainWindow 和 navigate', async () => {
+  it('执行跳转命令时调用 activateMainWindow 和 navigate，未传 folderPath 时不派发加载事件', async () => {
     const commands = builtinRouteProvider.getCommands() as CommandItem[];
     const folderCopyCmd = commands.find((c) => c.id === 'route./folder-copy')!;
     const ctx = makeCtx();
     await folderCopyCmd.run(ctx);
     expect(ctx.activateMainWindow).toHaveBeenCalled();
     expect(ctx.navigate).toHaveBeenCalledWith('/folder-copy');
+    expect(ctx.emitEvent).not.toHaveBeenCalled();
+  });
+
+  it('当 ctx.folderPath 存在时，执行打开文件夹内容复制会派发 LOAD_FOLDER_EVENT', async () => {
+    const commands = builtinRouteProvider.getCommands() as CommandItem[];
+    const folderCopyCmd = commands.find((c) => c.id === 'route./folder-copy')!;
+    const ctx = makeCtx();
+    ctx.folderPath = String.raw`E:\DevProjects\KeyboardCommand`;
+    await folderCopyCmd.run(ctx);
+    expect(ctx.activateMainWindow).toHaveBeenCalled();
+    expect(ctx.navigate).toHaveBeenCalledWith('/folder-copy');
+    expect(ctx.emitEvent).toHaveBeenCalledWith(
+      'kbc://load-folder-path',
+      String.raw`E:\DevProjects\KeyboardCommand`
+    );
   });
 });
 

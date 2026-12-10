@@ -23,6 +23,7 @@ interface TopToolbarProps {
   onSelectRecentFolder: (path: string) => void;
   onOpenFolderDialog: () => void;
   isLoadingFolder?: boolean;
+  externalPathInput?: { path: string; seq: number } | null;
 }
 
 export const TopToolbar: React.FC<TopToolbarProps> = ({
@@ -34,6 +35,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onSelectRecentFolder,
   onOpenFolderDialog,
   isLoadingFolder = false,
+  externalPathInput = null,
 }) => {
   const [isRecentOpen, setIsRecentOpen] = useState(false);
   const [copiedPath, setCopiedPath] = useState(false);
@@ -46,6 +48,12 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   useEffect(() => {
     setInputPath(currentPath);
   }, [currentPath]);
+
+  // Synchronize when command palette passes a folder path input
+  useEffect(() => {
+    if (!externalPathInput) return;
+    setInputPath(externalPathInput.path);
+  }, [externalPathInput]);
 
   // Click outside listener for dropdown
   useEffect(() => {

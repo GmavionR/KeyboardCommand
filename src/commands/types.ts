@@ -39,6 +39,10 @@ export interface CommandExecutionContext {
   activateMainWindow: () => Promise<void>;
   /** 向全应用（跨 Webview）派发事件 */
   emitEvent: (event: string, payload?: unknown) => Promise<void>;
+  /** 命令面板当前输入框文本（可选） */
+  query?: string;
+  /** 从命令面板输入中提取的文件夹路径（可选） */
+  folderPath?: string;
 }
 
 /** 统一命令项定义 */

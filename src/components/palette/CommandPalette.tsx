@@ -34,6 +34,11 @@ import {
   isRevealPromptFolderShortcut,
   resolvePaletteEscapeAction,
 } from "./promptActions";
+import {
+  FOLDER_COPY_ROUTE_COMMAND_ID,
+  matchesCommandQuery,
+  parseCommandQuery,
+} from "./commandQuery";
 import { KBD_CHIP, PaletteFooter, shortcutKeys } from "./PaletteFooter";
 
 const PALETTE_WIDTH = 640;
@@ -67,13 +72,6 @@ function highlight(text: string, query: string): React.ReactNode {
       {text.slice(idx + query.length)}
     </>
   );
-}
-
-function matchesQuery(item: CommandItem, query: string): boolean {
-  if (!query.trim()) return true;
-  const q = query.toLowerCase();
-  if (item.title.toLowerCase().includes(q)) return true;
-  return (item.aliases ?? []).some((a) => a.toLowerCase().includes(q));
 }
 
 function matchesPrompt(item: PromptItem, query: string): boolean {
@@ -115,8 +113,10 @@ function displayTitle(item: CommandItem): string {
     : item.title;
 }
 
-function buildContext() {
+function buildContext(query: string, folderPath?: string) {
   return {
+    query,
+    folderPath,
     navigate: async (to: string) => {
       try {
         localStorage.setItem("kbc_last_route", to);
@@ -130,6 +130,14 @@ function buildContext() {
     emitEvent: async (event: string, payload?: unknown) => {
       try {
         localStorage.setItem("kbc_pending_action", event);
+        if (payload !== undefined) {
+          localStorage.setItem(
+            "kbc_pending_action_payload",
+            JSON.stringify(payload),
+          );
+        } else {
+          localStorage.removeItem("kbc_pending_action_payload");
+        }
       } catch (_) {}
       await emit(event, payload);
     },
@@ -278,16 +286,20 @@ function PaletteInner() {
     void appWindow.hide();
   }, [appWindow]);
 
+  const parsedQuery = parseCommandQuery(query);
+
   const runCommand = useCallback(
     async (item: CommandItem) => {
       hidePalette();
       try {
-        await item.run(buildContext());
+        await item.run(
+          buildContext(query, parsedQuery.folderPath ?? undefined),
+        );
       } catch (e) {
         console.error("命令执行失败", e);
       }
     },
-    [hidePalette],
+    [hidePalette, parsedQuery.folderPath, query],
   );
 
   const sendPrompt = useCallback(
@@ -315,7 +327,7 @@ function PaletteInner() {
   );
 
   // 过滤命令与提示词（纯内存过滤，耗时 < 0.5ms）
-  const filteredCommands = commands.filter((c) => matchesQuery(c, query));
+  const filteredCommands = commands.filter((c) => matchesCommandQuery(c, query));
   const filteredPrompts = prompts.filter((p) => matchesPrompt(p, query));
 
   const commandGroups = CATEGORY_ORDER.map((cat) => ({
@@ -472,7 +484,13 @@ function PaletteInner() {
                               {category} ·
                             </span>
                           )}
-                          {highlight(displayTitle(item), query)}
+                          {highlight(displayTitle(item), parsedQuery.keywordQuery)}
+                          {item.id === FOLDER_COPY_ROUTE_COMMAND_ID &&
+                            parsedQuery.folderPath && (
+                              <span className="ml-2 text-xs text-pal-muted-fg">
+                                → {parsedQuery.folderPath}
+                              </span>
+                            )}
                           {item.disabledReason && (
                             <span className="ml-2 text-xs text-pal-muted-fg">
                               ({item.disabledReason})

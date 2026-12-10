@@ -1101,6 +1101,24 @@ fn read_directory_page(
 }
 
 #[tauri::command]
+fn resolve_folder_path(path: String) -> String {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let p = Path::new(trimmed);
+    if p.is_file() {
+        if let Some(parent) = p.parent() {
+            let parent_str = parent.to_string_lossy().into_owned();
+            if !parent_str.is_empty() {
+                return parent_str;
+            }
+        }
+    }
+    trimmed.to_string()
+}
+
+#[tauri::command]
 async fn load_directory_tree(
     root_path: String,
     settings: TreeSettings,
@@ -1433,6 +1451,7 @@ pub fn run() {
             get_shortcut_status,
             update_palette_shortcut,
             reset_palette_shortcut,
+            resolve_folder_path,
             load_directory_tree,
             load_directory_page,
             list_selectable_files,

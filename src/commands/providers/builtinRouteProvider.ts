@@ -7,6 +7,9 @@
 
 import { APP_ROUTES } from '../../config/routes';
 import type { CommandItem, CommandProvider } from '../types';
+ 
+/** 跨 Webview 派发给主窗口的"填充并加载指定文件夹路径"请求事件名 */
+export const LOAD_FOLDER_EVENT = 'kbc://load-folder-path';
 
 export const builtinRouteProvider: CommandProvider = {
   id: 'builtin.routes',
@@ -23,6 +26,9 @@ export const builtinRouteProvider: CommandProvider = {
       run: async (ctx) => {
         await ctx.activateMainWindow();
         await ctx.navigate(route.path);
+        if (route.path === '/folder-copy' && ctx.folderPath) {
+          await ctx.emitEvent(LOAD_FOLDER_EVENT, ctx.folderPath);
+        }
       },
     }));
   },
